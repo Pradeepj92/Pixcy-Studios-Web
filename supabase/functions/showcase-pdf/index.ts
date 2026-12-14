@@ -14,7 +14,7 @@ Deno.serve(async req => {
   const allowed=Array.isArray(content?.pdfs)&&content.pdfs.some((pdf:{url?:string})=>{try{const x=new URL(pdf.url||'');return x.hostname==='drive.google.com'&&(x.pathname.match(/\/file\/d\/([\w-]+)/)?.[1]||x.searchParams.get('id'))===id;}catch{return false;}});
   if(!allowed) return new Response('Album unavailable',{status:404,headers:cors});
   const range=req.headers.get('range');if(range&&!/^bytes=\d+-\d*$/.test(range))return new Response('Invalid range',{status:416,headers:cors});
-  const response=await fetch(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`,{redirect:'follow',headers:range?{Range:range}:{},signal:AbortSignal.timeout(15000)});
+  const response=await fetch(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`,{redirect:'follow',headers:range?{Range:range}:{},signal:AbortSignal.timeout(120000)});
   const length=Number(response.headers.get('content-length')||0), totalSize=Number((response.headers.get('content-range')||'').match(/\/(\d+)$/)?.[1]||length), limit=100_000_000;
   if(!response.ok || !response.body) return new Response('Drive file could not be fetched. Check sharing permissions.',{status:422,headers:cors});
   if(totalSize>limit){await response.body.cancel();return new Response('PDF exceeds 100 MB',{status:413,headers:cors});}
