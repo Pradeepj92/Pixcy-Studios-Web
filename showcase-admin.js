@@ -8,8 +8,8 @@ const fail = e => alert(e?.message || String(e));
 const list = text => text.split('\n').map(x => x.trim()).filter(Boolean).map(line => { const [title,url,cover,category]=line.split('|').map(x=>x.trim()); return {title,url:url||title,cover:cover||'',category:category||''}; });
 const lines = a => (a || []).map(x => `${x.title} | ${x.url}${x.cover || x.category ? ` | ${x.cover || ""}` : ""}${x.category ? ` | ${x.category}` : ""}`).join('\n');
 
-function mediaRow(kind, item={}) {return `<div class="sc-media-row" data-kind="${kind}"><label>Title<input class="sc-title" value="${esc(item.title||'')}" placeholder="e.g. Wedding highlights"></label><label>${kind==='video'?'YouTube or Drive video link':'Google Drive PDF link'}<input class="sc-url" value="${esc(item.url||'')}" placeholder="Paste link here"></label><label>Cover image link <small>Optional</small><input class="sc-cover" value="${esc(item.cover||'')}" placeholder="Paste image link"></label>${kind==='video'?`<label>Category <small>Optional</small><input class="sc-category" value="${esc(item.category||'')}" placeholder="e.g. Wedding"></label>`:''}<button type="button" data-action="remove-media">Remove</button></div>`;}
-function mediaValues(kind){return [...area.querySelectorAll(`.sc-media-row[data-kind="${kind}"]`)].map(row=>({title:row.querySelector('.sc-title').value.trim(),url:row.querySelector('.sc-url').value.trim(),cover:row.querySelector('.sc-cover').value.trim(),category:row.querySelector('.sc-category')?.value.trim()||''})).filter(x=>x.title||x.url||x.cover||x.category);}
+function mediaRow(kind, item={}) {return `<div class="sc-media-row" data-kind="${kind}" data-original="${esc(item.url||'')}" data-pages="${esc(encodeURIComponent(JSON.stringify(item.pages||[])))}"><label>Title<input class="sc-title" value="${esc(item.title||'')}" placeholder="e.g. Wedding highlights"></label><label>${kind==='video'?'YouTube or Drive video link':'Google Drive PDF link'}<input class="sc-url" value="${esc(item.url||'')}" placeholder="Paste link here"></label><label>Cover image link <small>Optional</small><input class="sc-cover" value="${esc(item.cover||'')}" placeholder="Paste image link"></label>${kind==='video'?`<label>Category <small>Optional</small><input class="sc-category" value="${esc(item.category||'')}" placeholder="e.g. Wedding"></label>`:''}<button type="button" data-action="remove-media">Remove</button></div>`;}
+function mediaValues(kind){return [...area.querySelectorAll(`.sc-media-row[data-kind="${kind}"]`)].map(row=>{const url=row.querySelector('.sc-url').value.trim();return {title:row.querySelector('.sc-title').value.trim(),url,cover:row.querySelector('.sc-cover').value.trim(),category:row.querySelector('.sc-category')?.value.trim()||'',pages:url===row.dataset.original?JSON.parse(decodeURIComponent(row.dataset.pages||'%5B%5D')):[]}}).filter(x=>x.title||x.url||x.cover||x.category);}
 async function load() {
   area.textContent = 'Loading collections…';
   const [p,c] = await Promise.all([supabase.from('showcase_presets').select('*').order('created_at'),supabase.from('showcase_clients').select('*').order('created_at',{ascending:false})]);
@@ -17,7 +17,7 @@ async function load() {
   presets=p.data; clients=c.data; home();
 }
 function home() {
-  area.innerHTML = `<h2>Client showcase</h2><p>Choose a preset to create a client link, or edit your saved collections.</p><h3>Presets</h3><div class="sc-list">${presets.map(p=>`<div><strong>${esc(p.name)}</strong><span><button data-action="new" data-id="${p.id}">Create client</button> <button data-action="preset" data-id="${p.id}">Edit</button> <button data-action="copy" data-id="${p.id}">Copy preset</button></span></div>`).join('')}</div><h3>Clients</h3><div class="sc-list">${clients.length ? clients.map(c=>`<div><strong>${esc(c.client_code)} · ${esc(c.client_name)}</strong><small>${esc(c.preset_name)} · ${c.enabled?'Active':'Disabled'}</small><span><button data-action="edit" data-id="${c.id}">Edit</button> <button data-action="activity" data-id="${c.id}">Activity</button> <button data-action="link" data-id="${c.id}">Copy link</button> <button data-action="toggle" data-id="${c.id}">${c.enabled?'Disable':'Enable'}</button></span></div>`).join(''):'<p>No clients yet. Choose a preset above.</p>'}</div><p class="sc-note">Links can be forwarded. Activity counts are estimates, not proof of identity.</p>`;
+  area.innerHTML = `<h2>Client showcase</h2><p>Choose a preset to create a client link, or edit your saved collections.</p><h3>Presets</h3><div class="sc-list">${presets.map(p=>`<div><strong>${esc(p.name)}</strong><span><button data-action="new" data-id="${p.id}">Create client</button> <button data-action="preset" data-id="${p.id}">Edit</button> <button data-action="copy" data-id="${p.id}">Copy preset</button></span></div>`).join('')}</div><h3>Clients</h3><div class="sc-list">${clients.length ? clients.map(c=>`<div><strong>${esc(c.client_code)} · ${esc(c.client_name)}</strong><small>${esc(c.preset_name)} · ${c.enabled?'Active':'Disabled'}</small><span><button data-action="edit" data-id="${c.id}">Edit</button> <button data-action="prepare" data-id="${c.id}">Prepare albums</button> <button data-action="activity" data-id="${c.id}">Activity</button> <button data-action="link" data-id="${c.id}">Copy link</button> <button data-action="toggle" data-id="${c.id}">${c.enabled?'Disable':'Enable'}</button></span></div>`).join(''):'<p>No clients yet. Choose a preset above.</p>'}</div><p class="sc-note">Links can be forwarded. Activity counts are estimates, not proof of identity.</p>`;
 }
 function editor(obj, type, isCopy=false) {
   current=obj; mode=type; const d=obj.content||{};
@@ -37,6 +37,33 @@ async function save() {
   const result=current.id ? await supabase.from(table).update(row).eq('id',current.id) : await supabase.from(table).insert(row);
   if(result.error) throw result.error; await load();
 }
+async function prepareAlbums(c){
+ const {data:sessionData}=await supabase.auth.getSession();const access=sessionData?.session?.access_token;if(!access)throw Error('Please sign in again.');
+ const {data:fresh,error}=await supabase.from('showcase_clients').select('*').eq('id',c.id).single();if(error)throw error;
+ if(!fresh.enabled)throw Error('Enable this client link before preparing albums.');
+ const albums=fresh.content?.pdfs||[];if(!albums.length)throw Error('Add an album to this client first.');
+ const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+ const status=document.createElement('p');status.className='sc-progress';area.prepend(status);
+ const api=async(action,batch,page,blob)=>{const q=new URLSearchParams({action,client:fresh.id,batch});if(page)q.set('page',String(page));const response=await fetch(`${supabase.supabaseUrl}/functions/v1/showcase-prepare?${q}`,{method:'POST',headers:{Authorization:`Bearer ${access}`,apikey:supabase.supabaseKey,'Content-Type':blob?'image/jpeg':'application/json'},body:blob||'{}'});const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Could not prepare the album.');return result;};
+ for(let i=0;i<albums.length;i++){
+  const album=albums[i];if(album.pages?.length)continue;const match=album.url.match(/\/file\/d\/([\w-]+)/)||album.url.match(/[?&]id=([\w-]+)/);if(!match)throw Error('Invalid Drive album link.');
+  const batch=crypto.randomUUID();status.textContent=`Preparing album ${i+1} of ${albums.length}…`;await api('init',batch);
+  const source=`${supabase.supabaseUrl}/functions/v1/showcase-pdf?token=${encodeURIComponent(fresh.share_token)}&id=${encodeURIComponent(match[1])}`;
+  const doc=await pdfjs.getDocument({url:source,disableRange:true}).promise;if(doc.numPages>500){await doc.destroy();throw Error('Albums can have at most 500 pages.');}
+  const pages=[];
+  try{for(let n=1;n<=doc.numPages;n++){
+    status.textContent=`Preparing ${album.title}: page ${n} of ${doc.numPages}. Keep this page open.`;
+    const page=await doc.getPage(n),v0=page.getViewport({scale:1}),v=page.getViewport({scale:Math.min(2,1400/v0.width)}),canvas=document.createElement('canvas');canvas.width=v.width;canvas.height=v.height;
+    await page.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.78));canvas.width=0;canvas.height=0;if(!blob)throw Error('Could not render album page.');
+    const saved=await api('upload',batch,n,blob);pages.push(saved.path);
+  }}finally{await doc.destroy();}
+  const updated={...fresh.content,pdfs:albums.map((p,j)=>j===i?{...p,pages}:p)};
+  const saved=await supabase.from('showcase_clients').update({content:updated}).eq('id',fresh.id).eq('content',JSON.stringify(fresh.content)).select('id');
+  if(saved.error||!saved.data?.length)throw Error('Client changed during preparation. Refresh and try again.');fresh.content=updated;albums[i]=updated.pdfs[i];
+ }
+ status.textContent='Albums prepared.';await load();
+}
 async function activity(c) {
  const {data,error}=await supabase.from('showcase_events').select('kind,item,amount,created_at,session_id').eq('client_id',c.id).order('created_at',{ascending:false}).limit(10000);
  if(error) throw error;
@@ -49,6 +76,6 @@ area.addEventListener('click',async e=>{const b=e.target.closest('[data-action]'
  case 'preset':editor(p,'preset');break;case 'copy':editor({...p,id:null},'preset',true);break;case 'edit':editor(c,'client');break;case 'save':await save();break;
  case 'link':await navigator.clipboard.writeText(new URL('showcase.html?c='+c.share_token,location.href).href);alert('Client link copied.');break;
  case 'toggle':{const r=await supabase.from('showcase_clients').update({enabled:!c.enabled}).eq('id',c.id);if(r.error)throw r.error;await load();break;}
- case 'activity':await activity(c);break;
+ case 'prepare':b.disabled=true;try{await prepareAlbums(c)}finally{b.disabled=false}break;case 'activity':await activity(c);break;
  }}catch(err){fail(err);}});
 document.querySelector('[data-tab="showcase"]').addEventListener('click',load);
