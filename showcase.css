@@ -27,3 +27,6 @@ header{height:76px}.hero h1{letter-spacing:-2.4px;line-height:.94}.hero-image{he
 .book-viewport{position:relative}.book-preloaded{position:absolute;inset:0;width:100%;height:auto;z-index:1}.book-preloaded[hidden]{display:none}
 
 .turning-leaf{z-index:3}
+
+/* Keep the film title and play control distinct, as in the approved layout. */
+.hero-play{top:53%}.hero-caption{bottom:8%}.hero-caption>div{max-width:85%;font-size:clamp(23px,6vw,30px);line-height:1.08}.hero-caption button{margin-top:13px}.hero-image img{object-position:52% center}@media(max-width:360px){.hero-caption{bottom:8%}.hero-play{top:52%}}
