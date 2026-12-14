@@ -2,13 +2,14 @@ import { supabase } from './config.js';
 const main=document.querySelector('#main'), token=new URL(location.href).searchParams.get('c');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sid=crypto.randomUUID();
-const record=(kind,item='',amount=0)=>{if(token)supabase.rpc('record_showcase_event',{token,session_id:sid,kind,item:item.slice(0,200),amount}).then(()=>{});};
+const gateway=async payload=>{const response=await fetch(`${supabase.supabaseUrl}/functions/v1/showcase-gateway`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...payload})});if(!response.ok)throw Error('Collection unavailable');return response.json();};
+const record=(kind,item='',amount=0)=>{if(token)gateway({action:'event',session_id:sid,kind,item:item.slice(0,200),amount}).catch(()=>{});};
 function driveId(u){try{const x=new URL(u);if(x.hostname!=='drive.google.com')return null;return x.pathname.match(/\/file\/d\/([\w-]+)/)?.[1]||x.searchParams.get('id');}catch{return null}}
 function youtubeId(u){try{const x=new URL(u);if(x.hostname==='youtu.be')return x.pathname.slice(1).split('/')[0];if(x.hostname==='youtube.com'||x.hostname==='www.youtube.com')return x.searchParams.get('v')||x.pathname.match(/^\/(?:embed|shorts)\/([\w-]+)/)?.[1];}catch{}return null}
 function safeUrl(u){try{const x=new URL(u);return x.protocol==='https:'?x.href:''}catch{return ''}}
 async function start(){
  if(!/^[0-9a-f-]{36}$/i.test(token||'')){main.innerHTML='<p class="status">This collection link is not valid.</p>';return;}
- const {data,error}=await supabase.rpc('get_showcase',{token});if(error||!data){main.innerHTML='<p class="status">This collection is unavailable. Please contact Pixcy Studios for a new link.</p>';return;}
+ const {content:data}=await gateway({action:'get'}).catch(()=>({}));if(!data){main.innerHTML='<p class="status">This collection is unavailable. Please contact Pixcy Studios for a new link.</p>';return;}
  const d=data, videos=Array.isArray(d.videos)?d.videos:[],pdfs=Array.isArray(d.pdfs)?d.pdfs:[],cover=safeUrl(d.cover);
  const thumb=v=>safeUrl(v.cover)||(youtubeId(v.url)?'https://i.ytimg.com/vi/'+encodeURIComponent(youtubeId(v.url))+'/hqdefault.jpg':'');
  const categories=[...new Set(videos.map(v=>(v.category||'').trim()).filter(Boolean))];
