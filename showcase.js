@@ -34,7 +34,7 @@ async function start(){
  window.addEventListener('pagehide',()=>{for(const promise of albumCache.values())promise.then(doc=>doc.destroy()).catch(()=>{});albumCache.clear();albumThumbnails.clear();warmRequests.clear();},{once:true});
  book.querySelector('.book-prev').addEventListener('click',()=>renderPage(pageNumber-spreadStep));book.querySelector('.book-next').addEventListener('click',()=>renderPage(pageNumber+spreadStep));
  for(const [selector,delta] of [['.zoom-out',-.25],['.zoom-in',.25]])book.querySelector(selector).addEventListener('click',()=>{zoom=Math.max(1,Math.min(3,zoom+delta));zoomLabel.textContent=`${Math.round(zoom*100)}%`;renderPage(pageNumber)});
- book.querySelector('.book-fullscreen').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen?.();else modal.requestFullscreen?.().catch(()=>{});});
+ book.querySelector('.book-fullscreen').addEventListener('click',()=>{if(document.fullscreenElement){screen.orientation?.unlock?.();document.exitFullscreen?.();}else{modal.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape').catch(()=>{})).catch(()=>{});}});
  book.addEventListener('touchstart',e=>{touchX=e.changedTouches[0].screenX},{passive:true});book.addEventListener('touchend',e=>{if(zoom>1)return;const delta=e.changedTouches[0].screenX-touchX;if(Math.abs(delta)>45)renderPage(pageNumber+(delta<0?spreadStep:-spreadStep));},{passive:true});
  let ytPlayer=null, ytTimer=null, trackingGeneration=0;
  function stopTracking(){trackingGeneration++;if(ytTimer)clearInterval(ytTimer);ytTimer=null;ytPlayer=null;}
