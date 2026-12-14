@@ -1,10 +1,12 @@
 # Client Showcase setup
 
-This is a working copy for review. Do not deploy until the Google Drive and flip-PDF limitations below are accepted and tested.
+The Pixcy Supabase project has the showcase tables and the showcase-gateway and showcase-pdf services installed. The website code is in a draft branch and must be tested before release.
 
-1. Copy the changed `admin.html` and new `showcase*` files into the website root. Keep your own backup of admin.html first.
-2. In the existing Supabase project, review and run `showcase-setup.sql` in SQL Editor. This creates separate tables and policies. The policies trust all authenticated users, matching the existing admin access model; disable public signups and verify only intended admins can sign in.
-3. Deploy the files to the same website origin as `config.js`, over HTTPS. Sign into the existing admin, select Client Showcase, edit a preset and create a client. Configure Instagram, Google Reviews and WhatsApp in each preset or client. Links must be valid HTTPS links; Drive files must allow access to anyone with the link.
-4. Open a link in a private browser and check its videos and PDFs. Open admin activity after waiting at least 15 seconds. Test disabling the link.
+Access: the admin tables use the existing `public.is_admin()` role check. Anonymous client links access only the matching enabled collection through the gateway. Do not put private documents in unlisted links.
 
-Important limitations: Google Drive previews use Google's embedded viewer. They are not an animated flipbook. PDF opening is tracked, not individual pages. Video opens are tracked separately. YouTube playback starts and approximate progress milestones are tracked when the YouTube API is available; Google Drive playback progress cannot be measured. The YouTube integration requires real-browser testing. Foreground time is sampled and approximate. Activity is per share link, which can be forwarded. Analytics writes are best-effort and can fail or be blocked. Cover images require a direct HTTPS image URL. This package does not add a preset photo or example media. Public event writes are not rate limited by this schema; add rate limits and retention controls before high-volume production. Direct Google Drive links can be blocked by Drive policies or file settings. Do not store confidential material in an unlisted link.
+The admin can add YouTube or Google Drive video links and up to three public Google Drive PDF links. A PDF is streamed through showcase-pdf, with a 100 MB maximum. A 43,924,152-byte album passed the Google Drive PDF header test; full page rendering and mobile swipes have not yet been tested.
+
+Tracking: link visits, video viewer opens, YouTube playback starts and progress milestones when the API is available, album opens and approximate foreground time. Drive video playback progress is not observable. Links may be forwarded, and blocked network calls can make activity counts incomplete. Public event writes do not yet have rate limits or retention. Configure those before production.
+
+Before release: test login and client creation, copy and disable links, prove staff cannot see admin data, test YouTube and Drive video embeds, test flipbook rendering and swiping with real albums, check counts, verify mobile layout, and confirm that the site is still healthy. Seed useful, appropriately selected media for each preset and configure the three social links.
+
