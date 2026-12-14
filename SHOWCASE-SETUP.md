@@ -1,12 +1,11 @@
-# Client Showcase setup
+# Client showcase
 
-The Pixcy Supabase project has the showcase tables and the showcase-gateway and showcase-pdf services installed. The website code is in a draft branch and must be tested before release.
+The six presets and admin-only tables exist in the Pixcy Supabase project. The website remains on a draft branch; release requires a real admin-login test.
 
-Access: the admin tables use the existing `public.is_admin()` role check. Anonymous client links access only the matching enabled collection through the gateway. Do not put private documents in unlisted links.
+For each saved client, use **Prepare albums** in Client Showcase. This performs one-time conversion of each Google Drive PDF into JPEG pages in the private `showcase-previews` bucket. Keep the admin page open until conversion finishes. The unlisted link can then show these smaller pages without downloading the full PDF. Changing a Drive link clears its prepared manifest. The original PDF remains in Drive. The current limit is 500 pages per album, 100 MB source PDF and 2 MB per prepared JPEG.
 
-The admin can add YouTube or Google Drive video links and up to three public Google Drive PDF links. A PDF is streamed through showcase-pdf, with a 100 MB maximum. A 43,924,152-byte album passed the Google Drive PDF header test; full page rendering and mobile swipes have not yet been tested.
+The preview service checks the enabled client token and manifest before serving a page. Admin login and the existing admin role are required to prepare or manage content. Disabling a client blocks future server requests; a visitor may retain already downloaded pages.
 
-Tracking: link visits, video viewer opens, YouTube playback starts and progress milestones when the API is available, album opens and approximate foreground time. Drive video playback progress is not observable. Links may be forwarded, and blocked network calls can make activity counts incomplete. Public event writes do not yet have rate limits or retention. Configure those before production.
+Real tests: the studio's 44 MB, 93-page album was converted to 8.8 MB of images. In a 390px browser test, the viewer opened the prepared first page, detected a page-turn animation, displayed page 2 and zoomed to 125%. An invalid token and a disabled client were denied. Admin conversion logic passed a simulated two-page test; the authenticated admin UI and preparation endpoint still need end-to-end testing.
 
-Before release: test login and client creation, copy and disable links, prove staff cannot see admin data, test YouTube and Drive video embeds, test flipbook rendering and swiping with real albums, check counts, verify mobile layout, and confirm that the site is still healthy. Seed useful, appropriately selected media for each preset and configure the three social links.
-
+Tracking counts opens and YouTube playback milestones where available. Drive playback progress is unavailable. Activity is approximate and a link can be forwarded. Plan retention and rate limits for event and asset endpoints before a high-volume launch. Prepared files consume storage and bandwidth; inspect the account quota before processing many albums.
