@@ -38,6 +38,7 @@
             border-left: 4px solid #d4af37; font-size: 14px;
         }
     </style>
+<link rel="stylesheet" href="showcase-admin.css">
 </head>
 <body>
 
@@ -65,6 +66,7 @@
 
 <div class="admin-container">
     <div class="admin-tabs">
+        <button class="tab-btn" data-tab="showcase">Client Showcase</button>
         <button class="tab-btn active" data-tab="branding">Logo &amp; Branding</button>
         <button class="tab-btn" data-tab="hero">Hero Section</button>
         <button class="tab-btn" data-tab="services">Services</button>
@@ -80,6 +82,7 @@
         <button class="tab-btn" data-tab="weddinglp">Wedding LP (Ads)</button>
     </div>
 
+    <div class="tab-content" data-content="showcase"><div id="showcase-admin"></div></div>
     <!-- Branding Tab -->
     <div class="tab-content active" data-content="branding">
         <h2>Logo &amp; Branding</h2>
@@ -632,5 +635,6 @@
 </div>
 
 <script type="module" src="admin.js"></script>
+<script type="module" src="showcase-admin.js"></script>
 </body>
 </html>
