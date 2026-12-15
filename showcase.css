@@ -59,3 +59,6 @@ dialog.vertical-video iframe{display:block;width:min(100%,360px);height:min(65vh
 /* Film cards flow down the page in two columns. */
 .filmstrip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:12px;padding:0 6% 0 0}.film{width:100%;min-width:0}.vertical-strip .film-vertical{max-width:none}.film-next{display:none}dialog:fullscreen:not(.album-view){width:100vw;height:100vh;max-width:none;max-height:none;overflow:auto;padding:12px 4%;background:#fff}dialog:fullscreen:not(.album-view) iframe{display:block;width:min(100%,calc((100vh - 90px)*16/9));height:auto;max-height:calc(100vh - 90px);aspect-ratio:16/9;margin:auto}dialog:fullscreen .next-films{margin-top:24px}
 
+/* Keep video titles readable without covering the thumbnail. */
+.film-label{font-size:clamp(14px,3.8vw,18px);line-height:1.15;left:10px;bottom:10px;right:10px;gap:5px}.film-play{width:34px;height:34px;font-size:12px}.next-card-copy strong{font-size:clamp(15px,3.8vw,19px);line-height:1.15}.next-card-copy{padding:10px;gap:8px}.next-cta{font-size:12px;padding:7px 9px}
+
