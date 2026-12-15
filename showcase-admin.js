@@ -2,7 +2,7 @@ import { supabase, dbGet } from './config.js';
 
 const area = document.querySelector('#showcase-admin');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let presets = [], clients = [], current = null, mode = '', sharedPreset = null;
+let presets = [], clients = [], current = null, mode = '', sharedPreset = null, saveBusy = false;
 const sharedName='__showcase_shared__';
 const presetContent=p=>({...p.content,...(sharedPreset?.content||{}),videos:p.content?.videos||[]});
 const value = id => area.querySelector('#'+id).value.trim();
@@ -45,6 +45,7 @@ async function save() {
   let query=current.id ? supabase.from(table).update(row).eq('id',current.id) : supabase.from(table).insert(row);
   const result=mode==='client'?await query.select('*').single():await query;
   if(result.error) throw result.error;
+  if(mode==='client') current=result.data;
   if(mode==='client' && pdfs.some(p=>!p.pages?.length)) { try { await prepareAlbums(result.data); } catch(e) { await load(); alert('Collection saved, but album preparation did not finish: '+(e?.message||String(e))); } return; }
   await load();
 }
@@ -84,7 +85,7 @@ async function activity(c) {
 }
 area.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;try {const id=b.dataset.id, p=presets.find(x=>x.id===id), c=clients.find(x=>x.id===id);switch(b.dataset.action){
  case 'home':home();break;case 'add-reel':area.querySelector('#sc-reel-rows').insertAdjacentHTML('beforeend',mediaRow('reel'));break;case 'add-video':area.querySelector('#sc-video-rows').insertAdjacentHTML('beforeend',mediaRow('video'));break;case 'add-pdf':if(area.querySelectorAll('.sc-media-row[data-kind=pdf]').length>=3)throw Error('You can add up to three albums.');area.querySelector('#sc-pdf-rows').insertAdjacentHTML('beforeend',mediaRow('pdf'));break;case 'remove-media':b.closest('.sc-media-row').remove();break;case 'new':{const contact=await dbGet('contact')||{};editor({preset_name:p.name,content:{instagram:contact.instagram||'',whatsapp:contact.whatsapp||'',...presetContent(p)}},'client');break;}
- case 'preset':editor(p,'preset');break;case 'copy':editor({...p,id:null},'preset',true);break;case 'edit':editor(c,'client');break;case 'save':await save();break;
+ case 'preset':editor(p,'preset');break;case 'copy':editor({...p,id:null},'preset',true);break;case 'edit':editor(c,'client');break;case 'save':{if(saveBusy)return;saveBusy=true;b.disabled=true;const original=b.textContent;b.textContent='Saving.';const status=area.querySelector('#sc-status');if(status)status.textContent='Saving. If albums need preparation, please keep this page open.';try{await save();}finally{saveBusy=false;b.disabled=false;b.textContent=original;if(status)status.textContent='';}break;}
  case 'link':await navigator.clipboard.writeText(new URL('showcase.html?c='+c.share_token,location.href).href);alert('Client link copied.');break;
  case 'toggle':{const r=await supabase.from('showcase_clients').update({enabled:!c.enabled}).eq('id',c.id);if(r.error)throw r.error;await load();break;}
  case 'prepare':b.disabled=true;try{await prepareAlbums(c)}finally{b.disabled=false}break;case 'activity':await activity(c);break;
