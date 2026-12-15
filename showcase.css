@@ -62,3 +62,5 @@ dialog.vertical-video iframe{display:block;width:min(100%,360px);height:min(65vh
 /* Keep video titles readable without covering the thumbnail. */
 .film-label{font-size:clamp(14px,3.8vw,18px);line-height:1.15;left:10px;bottom:10px;right:10px;gap:5px}.film-play{width:34px;height:34px;font-size:12px}.next-card-copy strong{font-size:clamp(15px,3.8vw,19px);line-height:1.15}.next-card-copy{padding:10px;gap:8px}.next-cta{font-size:12px;padding:7px 9px}
 
+.album{aspect-ratio:.82}.album .album-placeholder{position:absolute;inset:0;height:100%;aspect-ratio:auto}.album img{position:relative}.album img[hidden]{display:none}
+
