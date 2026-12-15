@@ -74,9 +74,9 @@ async function start(){
  let autoLandscape=false, videoFullscreen=false;
  function videoLandscape(){
   const hint=modal.querySelector('.hint');
-  if(!modal.requestFullscreen){hint.textContent='For landscape viewing, turn your phone sideways and tap the video's fullscreen button.';return;}
+  if(!modal.requestFullscreen){hint.textContent='For landscape viewing, turn your phone sideways and tap the video fullscreen button.';return;}
   if(document.fullscreenElement===modal)return;
-  try{const request=modal.requestFullscreen();Promise.resolve(request).then(()=>{videoFullscreen=true;return screen.orientation?.lock?.('landscape');}).catch(()=>{hint.textContent='Turn your phone sideways and use the video's fullscreen button.';});}catch{hint.textContent='Turn your phone sideways and use the video's fullscreen button.';}
+  try{const request=modal.requestFullscreen();Promise.resolve(request).then(()=>{videoFullscreen=true;return screen.orientation?.lock?.('landscape');}).catch(()=>{hint.textContent='Turn your phone sideways and use the video fullscreen button.';});}catch{hint.textContent='Turn your phone sideways and use the video fullscreen button.';}
  }
  function tryAutoLandscape(){if(!window.matchMedia('(pointer: coarse)').matches||innerWidth>=innerHeight||!modal.requestFullscreen||!screen.orientation?.lock)return;modal.requestFullscreen().then(()=>{autoLandscape=true;return screen.orientation.lock('landscape');}).catch(()=>{});}
  let ytPlayer=null, ytTimer=null, trackingGeneration=0;
