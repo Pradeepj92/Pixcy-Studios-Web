@@ -14,7 +14,7 @@ create table if not exists public.showcase_clients (
 create table if not exists public.showcase_events (
   id bigint generated always as identity primary key,
   client_id uuid not null references public.showcase_clients(id) on delete cascade,
-  session_id uuid not null, kind text not null check (kind in ('visit','video','pdf','time','video_play','video_progress')),
+  session_id uuid not null, kind text not null check (kind in ('visit','video','pdf','time','video_play','video_progress','contact')),
   item text not null default '', amount integer not null default 0 check (amount between 0 and 60),
   created_at timestamptz not null default now()
 );
