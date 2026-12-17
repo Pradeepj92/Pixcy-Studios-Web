@@ -4,7 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const SUPABASE_URL = 'https://xuiiajmkbayveurboomw.supabase.co';
+const SUPABASE_URL = location.pathname.endsWith('/admin.html') ? 'https://pixcy-admin-api.pixcy-studios-preview.workers.dev' : 'https://xuiiajmkbayveurboomw.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh1aWlham1rYmF5dmV1cmJvb213Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyMjQyNzksImV4cCI6MjA5MzgwMDI3OX0.pj7FSzjVOIhPeXIPP0UE1BBFpFoLpHoXDucintyAx8E';
 
 const CLOUDINARY_CLOUD_NAME = 'dimxughun';
