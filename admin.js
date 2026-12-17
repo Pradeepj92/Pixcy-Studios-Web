@@ -1,7 +1,7 @@
 // Admin Panel — Pixcy Studios
 // Uses: Cloudinary for images, Supabase for all text content + admin auth
 
-import { supabase, dbGet, dbSet, uploadImage } from './config.js';
+import { supabase, dbGet, dbSet, uploadImage } from './config.js?v=admin-route-1';
 
 // ─── State ─────────────────────────────────────────────────────────────────
 let servicesData = [];
