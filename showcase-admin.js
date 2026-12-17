@@ -1,4 +1,4 @@
-import { supabase, dbGet } from './config.js';
+import { supabase, dbGet } from './config.js?v=admin-route-1';
 
 const area = document.querySelector('#showcase-admin');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
