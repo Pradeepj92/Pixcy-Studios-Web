@@ -92,9 +92,13 @@ async function start() {
   } else if (featured && coverOf(featured, 1000)) heroImg = `<img src="${esc(coverOf(featured, 1000))}" alt="" fetchpriority="high" decoding="async">`;
 
   const card = (v, i, vertical = false) => {
-    const src = coverOf(v, vertical ? 480 : 640);
-    return `<button class="film${vertical ? ' film-vertical' : ''}" data-video="${i}" data-category="${esc((v.category || '').trim())}">` +
-      (src ? `<img src="${esc(src)}" loading="lazy" decoding="async" width="480" height="${vertical ? 853 : 270}" alt="">` : '<div class="placeholder">Film preview</div>') +
+    const src = coverOf(v, vertical ? 480 : 640), y = youtubeId(v.url);
+    // Full-width film cards use YouTube's large thumbnail and fall back to the standard one.
+    const big = !vertical && y && !v.cover;
+    const img = big
+      ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(y)}/maxresdefault.jpg" data-fallback="${esc(src)}" loading="lazy" decoding="async" width="1280" height="720" alt="">`
+      : src ? `<img src="${esc(src)}" loading="lazy" decoding="async" width="480" height="${vertical ? 853 : 270}" alt="">` : '<div class="placeholder">Film preview</div>';
+    return `<button class="film${vertical ? ' film-vertical' : ''}" data-video="${i}" data-category="${esc((v.category || '').trim())}">` + img +
       `<span class="film-label"><span class="film-play" aria-hidden="true">&#9654;</span><span>${esc(v.title)}</span></span></button>`;
   };
   const albumCover = (p) => safeUrl(p.cover) ? sized(safeUrl(p.cover), 500) : p.pages?.length ? pageUrl(p.pages[0]) : driveId(p.url) ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId(p.url))}&sz=w500` : '';

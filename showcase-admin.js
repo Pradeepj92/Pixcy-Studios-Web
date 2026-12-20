@@ -44,18 +44,34 @@ const timeAgo = (date) => {
 };
 
 // ---------- media rows ----------
+// ---------- media rows ----------
+const ytThumb = (url) => { const id = youtubeId(url || ''); return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : ''; };
 function mediaRow(kind, item = {}) {
-  const isPdf = kind === 'pdf';
+  const isPdf = kind === 'pdf', isFilm = kind === 'video';
   const legacyDrive = !isPdf && driveId(item.url || '');
+  const thumb = item.cover && /^https:/.test(item.cover) ? item.cover : ytThumb(item.url);
   return `<div class="sc-media-row" data-kind="${kind}" data-original="${esc(item.url || '')}" data-pages="${esc(encodeURIComponent(JSON.stringify(item.pages || [])))}">
     ${legacyDrive ? '<p class="sc-warn">Google Drive videos are no longer supported. Replace this with a YouTube link.</p>' : ''}
     ${isPdf && item.pages?.length ? `<p class="sc-ok">Prepared: ${item.pages.length} pages (opens fast)</p>` : ''}
-    <label>Title<input class="sc-title" value="${esc(item.title || '')}" placeholder="e.g. Wedding highlights"></label>
-    <label>${isPdf ? 'Google Drive PDF link' : 'YouTube link'}<input class="sc-url" value="${esc(item.url || '')}" placeholder="${isPdf ? 'https://drive.google.com/file/d/…' : 'https://youtu.be/…'}"></label>
-    <label>Cover image link <small>Optional</small><input class="sc-cover" value="${esc(item.cover || '')}" placeholder="Optional image link"></label>
-    ${isPdf ? '' : `<label>Or upload a thumbnail<input class="sc-cover-file" type="file" accept="image/jpeg,image/png,image/webp"><small class="sc-cover-status">The YouTube thumbnail is used when empty.</small></label>
-    <label>Category <small>Optional</small><input class="sc-category" value="${esc(item.category || '')}" placeholder="e.g. Wedding"></label>`}
-    <button type="button" data-action="up">&#8593;</button> <button type="button" data-action="down">&#8595;</button> <button type="button" data-action="remove-media">Remove</button>
+    <div class="sc-row-head">
+      ${isPdf ? '' : `<img class="sc-thumb" ${thumb ? `src="${esc(thumb)}"` : 'hidden'} alt="">`}
+      <div class="sc-row-main">
+        ${isFilm ? '<span class="sc-hero-badge" hidden>★ Hero video</span>' : ''}
+        <input class="sc-title" value="${esc(item.title || '')}" placeholder="Title (filled in from YouTube)" aria-label="Title">
+        <input class="sc-url" value="${esc(item.url || '')}" placeholder="${isPdf ? 'Google Drive PDF link' : 'YouTube link'}" aria-label="Link">
+      </div>
+    </div>
+    <div class="sc-row-actions">
+      <button type="button" data-action="up" title="Move up">&#8593; Up</button>
+      <button type="button" data-action="down" title="Move down">&#8595; Down</button>
+      ${isFilm ? '<button type="button" data-action="make-hero" class="sc-make-hero">★ Make hero</button>' : ''}
+      <button type="button" data-action="remove-media" class="sc-delete">Delete</button>
+    </div>
+    <details class="sc-more"><summary>More options</summary>
+      <label>Cover image link <small>Optional. Leave empty to use the YouTube thumbnail.</small><input class="sc-cover" value="${esc(item.cover || '')}"></label>
+      ${isPdf ? '' : `<label>Or upload a thumbnail<input class="sc-cover-file" type="file" accept="image/jpeg,image/png,image/webp"><small class="sc-cover-status"></small></label>
+      <label>Category <small>Optional, e.g. Wedding</small><input class="sc-category" value="${esc(item.category || '')}"></label>`}
+    </details>
   </div>`;
 }
 function mediaValues(kind) {
@@ -69,15 +85,30 @@ function mediaValues(kind) {
     };
   }).filter((x) => x.title || x.url || x.cover || x.category);
 }
-const bulkBox = (kind) => `<details class="sc-bulk"><summary>Add many YouTube links at once</summary>
-  <textarea rows="6" data-bulk="${kind}" placeholder="One YouTube link per line. Titles are filled in from YouTube.&#10;Optional: Title | link | Category"></textarea>
-  <button type="button" data-action="bulk" data-kind="${kind}">Add these links</button> <small class="sc-bulk-status"></small></details>`;
+// The first film is the hero video shown at the top of the client page.
+function refreshHero() {
+  area.querySelectorAll('#sc-video-rows .sc-media-row').forEach((row, i) => {
+    row.querySelector('.sc-hero-badge').hidden = i !== 0;
+    row.classList.toggle('sc-is-hero', i === 0);
+    row.querySelector('.sc-make-hero').hidden = i === 0;
+  });
+}
+area.addEventListener('input', (e) => {
+  if (!e.target.matches('.sc-url')) return;
+  const row = e.target.closest('.sc-media-row'), img = row.querySelector('.sc-thumb');
+  if (!img) return;
+  const src = ytThumb(e.target.value);
+  img.hidden = !src; if (src) img.src = src;
+});
+const bulkBox = () => `<details class="sc-bulk" open><summary>Paste many YouTube links at once</summary>
+  <textarea rows="5" data-bulk="video" placeholder="Paste one YouTube link per line. Titles and thumbnails come from YouTube."></textarea>
+  <button type="button" data-action="bulk" data-kind="video" class="sc-primary">Add these films</button> <small class="sc-bulk-status"></small></details>`;
 
 async function bulkAdd(kind, button) {
   const box = area.querySelector(`[data-bulk="${kind}"]`), status = button.parentElement.querySelector('.sc-bulk-status');
-  const rows = area.querySelector(kind === 'video' ? '#sc-video-rows' : '#sc-reel-rows');
+  const rows = area.querySelector('#sc-video-rows');
   const have = new Set([...area.querySelectorAll('.sc-media-row .sc-url')].map((i) => youtubeId(i.value.trim())).filter(Boolean));
-  const lines = box.value.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = box.value.split(/\n|\s{2,}/).map((l) => l.trim()).filter(Boolean);
   let added = 0, skipped = 0, invalid = 0;
   button.disabled = true;
   for (const [n, line] of lines.entries()) {
@@ -89,13 +120,25 @@ async function bulkAdd(kind, button) {
     if (have.has(id)) { skipped++; continue; }
     have.add(id);
     const title = (parts[0] !== url && parts[0]) || await youtubeTitle(url) || 'Untitled film';
-    const category = kind === 'video' ? (parts[2] || guessCategory(title)) : '';
-    rows.insertAdjacentHTML('beforeend', mediaRow(kind, { title, url, category }));
+    rows.insertAdjacentHTML('beforeend', mediaRow('video', { title, url, category: parts[2] || guessCategory(title) }));
     added++;
   }
   button.disabled = false;
   box.value = '';
-  status.textContent = `Added ${added}.` + (skipped ? ` ${skipped} already listed.` : '') + (invalid ? ` ${invalid} lines were not YouTube links.` : '') + ' Check titles, then Save.';
+  refreshHero();
+  status.textContent = `Added ${added}.` + (skipped ? ` ${skipped} already listed.` : '') + (invalid ? ` ${invalid} lines were not YouTube links.` : '') + (added ? ' Check the list, then Save.' : '');
+}
+// Paste one link to make it the hero video (moves it to the top if it is already listed).
+async function setHero(button) {
+  const input = area.querySelector('#sc-hero-url'), status = area.querySelector('#sc-hero-status'), url = input.value.trim(), id = youtubeId(url);
+  if (!id) { status.textContent = 'Paste a YouTube link.'; return; }
+  const rows = area.querySelector('#sc-video-rows');
+  const existing = [...rows.querySelectorAll('.sc-media-row')].find((r) => youtubeId(r.querySelector('.sc-url').value.trim()) === id);
+  button.disabled = true;
+  if (existing) rows.prepend(existing);
+  else { const title = await youtubeTitle(url) || 'Featured film'; rows.insertAdjacentHTML('afterbegin', mediaRow('video', { title, url, category: guessCategory(title) })); }
+  button.disabled = false; input.value = ''; refreshHero();
+  status.textContent = 'Hero video set. Save to apply.';
 }
 
 // ---------- home ----------
@@ -126,7 +169,7 @@ function home() {
   <h3>Clients</h3><div class="sc-list">${clients.length ? clients.map((c) => {
     const s = visits.get(c.id), seen = localStorage.getItem('sc-seen-' + c.id) || '';
     const fresh = s && s.last > seen;
-    return `<div><strong>${esc(c.client_code)} · ${esc(c.client_name)}${fresh ? ' <span class="sc-new">New activity</span>' : ''}</strong><small>${esc(c.preset_name)} · ${c.enabled ? 'Active' : 'Disabled'} · ${s ? `Opened ${s.count}× · last ${timeAgo(s.last)}` : 'Not opened yet'}</small><span><button data-action="edit" data-id="${c.id}">Edit</button> <button data-action="prepare" data-id="${c.id}">Prepare albums</button> <button data-action="activity" data-id="${c.id}">Activity</button> <button data-action="link" data-id="${c.id}">Copy link</button> <button data-action="toggle" data-id="${c.id}">${c.enabled ? 'Disable' : 'Enable'}</button></span></div>`;
+    return `<div><strong>${esc(c.client_code)} · ${esc(c.client_name)}${fresh ? ' <span class="sc-new">New activity</span>' : ''}</strong><small>${esc(c.preset_name)} · ${c.enabled ? 'Active' : 'Disabled'} · ${s ? `Opened ${s.count}× · last ${timeAgo(s.last)}` : 'Not opened yet'}</small><span><button data-action="edit" data-id="${c.id}">Edit</button> <button data-action="prepare" data-id="${c.id}">Prepare albums</button> <button data-action="activity" data-id="${c.id}">Activity</button> <button data-action="link" data-id="${c.id}">Copy link</button> <button data-action="toggle" data-id="${c.id}">${c.enabled ? 'Disable' : 'Enable'}</button> <button data-action="remove-client" data-id="${c.id}" class="sc-delete">Remove</button></span></div>`;
   }).join('') : '<p>No clients yet. Choose a preset above.</p>'}</div>
   <p class="sc-note">Links can be forwarded. Activity counts are estimates, not proof of identity.</p>`;
 }
@@ -141,13 +184,15 @@ function editor(obj, type, isCopy = false) {
   <label>${type === 'client' ? 'Client name' : 'Preset name'}<input id="sc-name" value="${esc(name)}"></label>
   <label>Page headline<input id="sc-headline" value="${esc(d.headline || 'The moments that stay.')}"></label>
   <label>Cover photo URL <small>Optional. When empty, the first film's thumbnail is used.</small><input id="sc-cover" value="${esc(d.cover || '')}"></label>
-  <h3>Films</h3><p>${type === 'preset' ? 'Films are specific to this preset. All other fields below are shared by every preset.' : 'YouTube links only. Unlisted YouTube videos work well.'} The first film is featured at the top.</p>
+  <h3>Films</h3>
+  ${type === 'preset' ? `<p>These films belong to this preset only. The first film is the hero video at the top of the page.</p>
+  <label class="sc-hero-paste">Hero video <small>Paste a YouTube link to make it the hero video</small><span class="sc-inline"><input id="sc-hero-url" placeholder="https://youtu.be/…"><button type="button" data-action="set-hero">Set as hero</button></span><small id="sc-hero-status"></small></label>
+  ${bulkBox()}` : '<p>YouTube links only. The first film is the hero video. Bulk paste is available in presets.</p>'}
   <div id="sc-video-rows">${(d.videos || []).map((v) => mediaRow('video', v)).join('')}</div>
-  ${bulkBox('video')}<button type="button" data-action="add-video">+ Add one film</button>
+  <button type="button" data-action="add-video">+ Add one film</button>
   <h3>Reels</h3><p>Vertical videos. YouTube Shorts links work.</p>
   <div id="sc-reel-rows">${(d.reels || []).map((v) => mediaRow('reel', v)).join('')}</div>
-  ${bulkBox('reel')}<button type="button" data-action="add-reel">+ Add one reel</button>
-  <h3>PDF albums</h3><p>Up to three Google Drive PDFs. Each album is prepared once and reused for every client, so it opens fast. Keep this page open while preparation runs.</p>
+  <button type="button" data-action="add-reel">+ Add one reel</button>  <h3>PDF albums</h3><p>Up to three Google Drive PDFs. Each album is prepared once and reused for every client, so it opens fast. Keep this page open while preparation runs.</p>
   <div id="sc-pdf-rows">${(d.pdfs || []).map((v) => mediaRow('pdf', v)).join('')}</div>
   <button type="button" data-action="add-pdf">+ Add album</button>
   <label>Instagram link<input id="sc-instagram" value="${esc(d.instagram || '')}"></label>
@@ -356,15 +401,17 @@ area.addEventListener('click', async (e) => {
     const id = b.dataset.id, p = presets.find((x) => x.id === id), c = clients.find((x) => x.id === id);
     switch (b.dataset.action) {
       case 'home': home(); break;
-      case 'add-video': area.querySelector('#sc-video-rows').insertAdjacentHTML('beforeend', mediaRow('video')); break;
+      case 'add-video': area.querySelector('#sc-video-rows').insertAdjacentHTML('beforeend', mediaRow('video')); refreshHero(); break;
       case 'add-reel': area.querySelector('#sc-reel-rows').insertAdjacentHTML('beforeend', mediaRow('reel')); break;
       case 'add-pdf':
         if (area.querySelectorAll('.sc-media-row[data-kind=pdf]').length >= 3) throw Error('You can add up to three albums.');
         area.querySelector('#sc-pdf-rows').insertAdjacentHTML('beforeend', mediaRow('pdf')); break;
       case 'bulk': await bulkAdd(b.dataset.kind, b); break;
-      case 'remove-media': b.closest('.sc-media-row').remove(); break;
-      case 'up': { const r = b.closest('.sc-media-row'); r.previousElementSibling?.before(r); break; }
-      case 'down': { const r = b.closest('.sc-media-row'); r.nextElementSibling?.after(r); break; }
+      case 'remove-media': b.closest('.sc-media-row').remove(); refreshHero(); break;
+      case 'up': { const r = b.closest('.sc-media-row'); r.previousElementSibling?.before(r); refreshHero(); break; }
+      case 'down': { const r = b.closest('.sc-media-row'); r.nextElementSibling?.after(r); refreshHero(); break; }
+      case 'make-hero': { const r = b.closest('.sc-media-row'); r.parentElement.prepend(r); refreshHero(); r.scrollIntoView({ block: 'center', behavior: 'smooth' }); break; }
+      case 'set-hero': await setHero(b); break;
       case 'new': {
         const contact = (await dbGet('contact')) || {}, content = presetContent(p);
         editor({ preset_name: p.name, content: { ...content, instagram: content.instagram || contact.instagram || '', whatsapp: content.whatsapp || contact.whatsapp || '' } }, 'client');
@@ -383,6 +430,14 @@ area.addEventListener('click', async (e) => {
         break;
       }
       case 'link': await navigator.clipboard.writeText(new URL('showcase.html?c=' + c.share_token, location.href).href); alert('Client link copied.'); break;
+      case 'remove-client': {
+        if (!confirm(`Remove ${c.client_code} · ${c.client_name}?\n\nTheir link stops working and their activity history is deleted. This cannot be undone.`)) break;
+        const r = await supabase.from('showcase_clients').delete().eq('id', c.id).select('id');
+        if (r.error) throw r.error;
+        if (!r.data?.length) throw Error('Could not remove this client. Please try again.');
+        localStorage.removeItem('sc-seen-' + c.id);
+        await load(); break;
+      }
       case 'toggle': { const r = await supabase.from('showcase_clients').update({ enabled: !c.enabled }).eq('id', c.id); if (r.error) throw r.error; await load(); break; }
       case 'prepare': b.disabled = true; try { await prepareClient(c); } finally { b.disabled = false; } break;
       case 'prepare-library': b.disabled = true; try { await prepareLibrary(); await load(); } finally { b.disabled = false; } break;

@@ -84,3 +84,14 @@ dialog.vertical-video iframe{display:block;width:min(100%,360px);height:min(65vh
 #viewer .next-films h3{font:normal 24px Georgia,serif;margin:20px 0 12px}
 .filmstrip:not(.vertical-strip) .film img,.filmstrip:not(.vertical-strip) .placeholder{aspect-ratio:16/9;height:auto;object-fit:cover}.next-card img{aspect-ratio:16/9;height:auto;min-height:0;align-self:center;object-fit:cover}
 @media(min-width:600px){#viewer{height:calc(100dvh - 32px);margin-top:16px;border-radius:14px}}
+
+/* Films stack one under another, full width. Reels scroll sideways. */
+#category-films.filmstrip{grid-template-columns:1fr;gap:16px;padding-right:6%}
+#category-films .film{flex:none}
+#category-films .film img,#category-films .placeholder{aspect-ratio:16/9;width:100%;height:auto}
+#category-films .film-label{font-size:clamp(17px,4.8vw,22px);left:14px;bottom:14px;right:14px;gap:8px}
+#category-films .film-play{width:44px;height:44px;font-size:15px}
+.vertical-strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:0 6% 8px 0}
+.vertical-strip .film-vertical{flex:0 0 46%;max-width:230px}
+.vertical-strip .film-vertical img{aspect-ratio:9/16;height:auto}
+@media(min-width:600px){#category-films.filmstrip{padding-right:32px}}
