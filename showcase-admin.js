@@ -274,6 +274,12 @@ async function accessToken() {
   return access;
 }
 class LegacyBackend extends Error {}
+async function failureText(response, fallback) {
+  const body = await response.text().catch(() => '');
+  let message = '';
+  try { const j = JSON.parse(body); message = j.error || j.message || j.msg || ''; } catch { message = body.slice(0, 120); }
+  return ` (HTTP ${response.status})`;
+}
 async function prepareApi(access, params, body) {
   const q = new URLSearchParams(params);
   const response = await fetch(`${supabase.supabaseUrl}/functions/v1/showcase-prepare?${q}`, {
@@ -283,11 +289,11 @@ async function prepareApi(access, params, body) {
   });
   if (params.action === 'source') {
     if (response.status === 400) throw new LegacyBackend();
-    if (!response.ok) throw Error((await response.json().catch(() => ({}))).error || 'Could not download the album.');
+    if (!response.ok) throw Error('Download step failed: ' + await failureText(response, 'Could not download the album.'));
     return response.arrayBuffer();
   }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(result.error || 'Could not prepare the album.');
+  if (!response.ok) throw Error(`Step '${params.action}' failed: ${result.error || result.message || result.msg || ('HTTP ' + response.status)} (HTTP ${response.status})`);
   return result;
 }
 // Renders every page to JPEG and uploads it. target = {album: driveId} (shared) or {client, token} (older backend).
