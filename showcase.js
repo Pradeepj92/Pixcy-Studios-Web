@@ -62,7 +62,12 @@ const pageUrl = (path) => `${API}/functions/v1/showcase-page?token=${encodeURICo
 
 // Swap broken or placeholder thumbnails (YouTube returns a 120px grey image when maxres is missing).
 document.addEventListener('error', (e) => useFallback(e.target), true);
-document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG' && e.target.dataset.fallback && e.target.naturalWidth <= 120) useFallback(e.target); }, true);
+document.addEventListener('load', ({ target: img }) => {
+  if (img.tagName !== 'IMG') return;
+  if (img.dataset.fallback && img.naturalWidth <= 120) return useFallback(img);
+  // Keep faces in frame on square or portrait covers. Leave 4:3 YouTube stills centered.
+  if (img.closest('.poster') && img.naturalHeight >= img.naturalWidth) img.style.objectPosition = '50% 23%';
+}, true);
 function useFallback(img) {
   if (img?.tagName !== 'IMG') return;
   if (img.dataset.fallback) { img.src = img.dataset.fallback; delete img.dataset.fallback; }
@@ -80,8 +85,17 @@ async function start() {
   const reels = Array.isArray(d.reels) ? d.reels.filter((v) => v?.url) : [];
   const videos = [...films, ...reels];
   const pdfs = Array.isArray(d.pdfs) ? d.pdfs.filter((p) => p?.url) : [];
-  const categories = [...new Set(films.map((v) => (v.category || '').trim()).filter(Boolean))];
+  const more = films.slice(1);
+  const categories = [...new Set(more.map((v) => (v.category || '').trim()).filter(Boolean))];
   const featured = videos[0];
+  const otherReels = films.length ? reels : reels.slice(1);
+  const jump = document.querySelector('.menu');
+  if (pdfs.length) jump.hidden = false;
+  else if (more.length || otherReels.length) {
+    jump.hidden = false;
+    jump.href = more.length ? '#films' : '#reels';
+    jump.textContent = more.length ? 'Films ↓' : 'Reels ↓';
+  }
 
   // Hero: client cover photo, otherwise the featured film's large thumbnail.
   let heroImg = '';
@@ -95,29 +109,37 @@ async function start() {
     const src = coverOf(v, vertical ? 480 : 640), y = youtubeId(v.url);
     // Full-width film cards use YouTube's large thumbnail and fall back to the standard one.
     const big = !vertical && y && !v.cover;
-    const img = big
-      ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(y)}/maxresdefault.jpg" data-fallback="${esc(src)}" loading="lazy" decoding="async" width="1280" height="720" alt="">`
-      : src ? `<img src="${esc(src)}" loading="lazy" decoding="async" width="480" height="${vertical ? 853 : 270}" alt="">` : '<div class="placeholder">Film preview</div>';
-    return `<button class="film${vertical ? ' film-vertical' : ''}" data-video="${i}" data-category="${esc((v.category || '').trim())}">` + img +
-      `<span class="film-label"><span class="film-play" aria-hidden="true">&#9654;</span><span>${esc(v.title)}</span></span></button>`;
+    const image = big
+      ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(y)}/sddefault.jpg" data-fallback="${esc(src)}" loading="lazy" decoding="async" width="640" height="480" alt="">`
+      : src ? `<img src="${esc(src)}" loading="lazy" decoding="async" width="480" height="${vertical ? 853 : 270}" alt="">` : '<span class="placeholder">Film preview</span>';
+    const play = '<span class="film-play" aria-hidden="true">&#9654;</span>';
+    const title = esc(v.title || (vertical ? 'Reel' : 'Film'));
+    if (vertical) return `<button class="film film-vertical" data-video="${i}">${image}<span class="film-label">${play}${title}</span></button>`;
+    const category = esc((v.category || '').trim());
+    return `<button class="film" data-video="${i}" data-category="${category}">
+      <span class="poster">${image}${play}</span>
+      <span class="caption"><span>${title}</span><small>${category}</small></span>
+    </button>`;
   };
   const albumCover = (p) => safeUrl(p.cover) ? sized(safeUrl(p.cover), 500) : p.pages?.length ? pageUrl(p.pages[0]) : driveId(p.url) ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId(p.url))}&sz=w500` : '';
 
   main.innerHTML = `
-    <section class="hero">
-      <h1>${esc(d.headline || 'Stories you can feel.').replace(/(feel\.?)/i, '<em>$1</em>')}</h1>
-      <div class="hero-image">${heroImg || '<div class="hero-placeholder"></div>'}
-        ${featured ? `<button class="hero-play" data-video="0" aria-label="Play featured film">&#9654;</button>
-        <div class="hero-caption"><div>${esc(featured.title)}</div><button data-video="0">Watch featured film <span>&#8594;</span></button></div>` : ''}
+    ${featured ? `<section class="opening">
+      ${heroImg}
+      <div class="intro">
+        <div>${esc(featured.title)}</div>
+        <h1>${esc(d.headline || 'Stories you can feel.')}</h1>
+        <button data-video="0"><span aria-hidden="true">&#9654;</span> Watch ${!films.length ? 'reel' : /teaser/i.test(featured.title) ? 'teaser' : 'featured film'}</button>
       </div>
-    </section>
-    <section class="section" id="films">
-      <div class="film-heading"><div><h2>Explore our films</h2><p>${films.length ? `${films.length} ${films.length === 1 ? 'film' : 'films'} &middot; tap to watch` : 'Find a story you love'}</p></div></div>
-      ${categories.length > 1 ? `<div class="categories" role="group" aria-label="Film categories"><button class="selected" data-filter="">All</button>${categories.map((c) => `<button data-filter="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-      <div class="filmstrip" id="category-films">${films.length ? films.map((v, i) => card(v, i)).join('') : '<p>Films coming soon.</p>'}</div>
-    </section>
-    ${reels.length ? `<section class="section"><h2>Reels</h2><div class="filmstrip vertical-strip">${reels.map((v, i) => card(v, films.length + i, true)).join('')}</div></section>` : ''}
-    <section class="section albums-section"><h2>Explore the albums</h2>
+    </section>` : ''}
+    ${more.length ? `<section class="section" id="films">
+      <div class="film-heading"><h2>More to watch</h2><span id="film-count" aria-live="polite">${more.length} more film${more.length === 1 ? '' : 's'}</span></div>
+      ${categories.length > 1 ? `<div class="categories" role="group" aria-label="Film categories"><button class="selected" aria-pressed="true" data-filter="">All</button>${categories.map((c) => `<button aria-pressed="false" data-filter="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+      <div class="filmstrip" id="category-films">${more.map((v, i) => card(v, i + 1)).join('')}</div>
+    </section>` : ''}
+    ${otherReels.length ? `<section class="section" id="reels"><h2>Reels</h2><div class="filmstrip vertical-strip">${otherReels.map((v, i) => card(v, Math.max(1, films.length) + i, true)).join('')}</div></section>` : ''}
+    <section class="section albums-section" id="albums" ${pdfs.length || !featured ? '' : 'hidden'}>
+      <h2>Explore the albums</h2>
       ${pdfs.length ? `<div class="albums">${pdfs.map((p, i) => `<button class="album" data-pdf="${i}"><div class="album-placeholder">Album preview</div>${albumCover(p) ? `<img src="${esc(albumCover(p))}" data-onfail="1" alt="" loading="lazy" decoding="async">` : ''}<span>${esc(p.title)} <b>&#8594;</b></span></button>`).join('')}</div>` : '<p>Albums coming soon.</p>'}
     </section>
     <dialog id="viewer">
@@ -184,7 +206,8 @@ async function start() {
       }
     });
   }
-  function trackYouTube(iframe, title) {
+  const watched = new Set();
+  function trackYouTube(iframe, title, index) {
     const generation = ytGeneration;
     loadYouTubeApi().then(() => {
       if (generation !== ytGeneration || !modal.open) return;
@@ -201,16 +224,35 @@ async function start() {
                 for (const mark of [25, 50, 75, 100]) if (pct >= mark - 1 && !marks.has(mark)) { marks.add(mark); record('video_progress', `${title} (${mark}%)`); }
               } catch {}
             }, 5000);
-          } else { clearInterval(ytTimer); ytTimer = null; }
+          } else {
+            clearInterval(ytTimer);
+            ytTimer = null;
+            if (event.data === 0 && started) {
+              if (!marks.has(100)) {
+                marks.add(100);
+                record('video_progress', `${title} (100%)`);
+              }
+              watched.add(index);
+              main.querySelector(`#category-films [data-video="${index}"] .poster`)?.classList.add('watched');
+              if (index === 0) main.querySelector('.intro button').textContent = '↻ Watch again';
+              modal.querySelector('.next-films').innerHTML = nextList(index, true);
+              modal.scrollTop = 0;
+            }
+          }
         } } });
       } catch {}
     });
   }
 
-  function nextList(current) {
+  function nextList(current, ended = false) {
     if (videos.length < 2) return '';
-    return '<h3>Keep watching</h3><div class="next-list">' + videos.map((v, i) => i === current ? '' :
-      `<button class="next-card" data-video="${i}">${coverOf(v, 480) ? `<img src="${esc(coverOf(v, 480))}" loading="lazy" decoding="async" alt="">` : '<span class="next-placeholder"></span>'}<span class="next-card-copy"><strong>${esc(v.title)}</strong><span class="next-cta">Watch &#8594;</span></span></button>`).join('') + '</div>';
+    const order = videos.map((_, i) => (current + 1 + i) % videos.length).slice(0, -1);
+    order.sort((a, b) => Number(watched.has(a)) - Number(watched.has(b)));
+    const heading = watched.has(order[0]) ? 'Watch again' : ended ? 'Watch next' : 'Up next';
+    return `<h3>${heading}</h3><div class="next-list">` + order.slice(0, 2).map((i) => {
+      const v = videos[i];
+      return `<button class="next-card" data-video="${i}">${coverOf(v, 480) ? `<img src="${esc(coverOf(v, 480))}" loading="lazy" decoding="async" alt="">` : '<span class="next-placeholder"></span>'}<span class="next-card-copy"><strong>${esc(v.title)}</strong><span class="next-cta">Watch &#8594;</span></span></button>`;
+    }).join('') + '</div>';
   }
 
   function openVideo(index) {
@@ -239,7 +281,7 @@ async function start() {
     record('video', v.title);
     show();
     modal.scrollTo?.({ top: 0, behavior: 'smooth' });
-    if (y) trackYouTube(iframe, v.title);
+    if (y) trackYouTube(iframe, v.title, index);
   }
 
   modal.querySelector('.player-fullscreen').addEventListener('click', () => {
@@ -287,8 +329,10 @@ async function start() {
   main.addEventListener('click', (e) => {
     const filter = e.target.closest('[data-filter]');
     if (filter) {
-      main.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('selected', b === filter));
+      main.querySelectorAll('[data-filter]').forEach((b) => { b.classList.toggle('selected', b === filter); b.setAttribute('aria-pressed', String(b === filter)); });
       main.querySelectorAll('#category-films .film').forEach((c) => { c.hidden = !!filter.dataset.filter && c.dataset.category !== filter.dataset.filter; });
+      const n = main.querySelectorAll('#category-films .film:not([hidden])').length;
+      main.querySelector('#film-count').textContent = `${n} film${n === 1 ? '' : 's'}`;
       return;
     }
     const v = e.target.closest('[data-video]');
