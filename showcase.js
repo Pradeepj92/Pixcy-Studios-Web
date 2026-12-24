@@ -102,8 +102,10 @@ async function start() {
   if (safeUrl(d.cover)) heroImg = `<img src="${esc(sized(safeUrl(d.cover), 1000))}" alt="Pixcy Studios photography" fetchpriority="high" decoding="async">`;
   else if (featured && youtubeId(featured.url) && !featured.cover) {
     const y = encodeURIComponent(youtubeId(featured.url));
-    heroImg = `<img src="https://i.ytimg.com/vi/${y}/maxresdefault.jpg" data-fallback="https://i.ytimg.com/vi/${y}/hqdefault.jpg" alt="" fetchpriority="high" decoding="async">`;
+    heroImg = `<img src="https://i.ytimg.com/vi/${y}/maxresdefault.jpg" data-fallback="https://i.ytimg.com/vi/${y}/hqdefault.jpg" width="1280" height="720" alt="" fetchpriority="high" decoding="async">`;
   } else if (featured && coverOf(featured, 1000)) heroImg = `<img src="${esc(coverOf(featured, 1000))}" alt="" fetchpriority="high" decoding="async">`;
+  // A video thumbnail is shown whole in a 16:9 frame with the text below it; a cover photo fills the hero.
+  const videoHero = !!heroImg && !safeUrl(d.cover);
 
   const card = (v, i, vertical = false) => {
     const src = coverOf(v, vertical ? 480 : 640), y = youtubeId(v.url);
@@ -124,8 +126,8 @@ async function start() {
   const albumCover = (p) => safeUrl(p.cover) ? sized(safeUrl(p.cover), 500) : p.pages?.length ? pageUrl(p.pages[0]) : driveId(p.url) ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId(p.url))}&sz=w500` : '';
 
   main.innerHTML = `
-    ${featured ? `<section class="opening">
-      ${heroImg}
+    ${featured ? `<section class="opening${videoHero ? ' opening-video' : ''}">
+      ${videoHero ? `<div class="opening-frame">${heroImg}</div>` : heroImg}
       <div class="intro">
         <div>${esc(featured.title)}</div>
         <h1>${esc(d.headline || 'Stories you can feel.')}</h1>
