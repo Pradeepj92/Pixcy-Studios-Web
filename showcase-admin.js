@@ -1,24 +1,19 @@
 import { supabase, dbGet, uploadImage } from './config.js?v=admin-route-1';
+import { youtubeId, extractLinks, planImport, watchStats, bestOrder, mergePresetContent, splitPresetContent } from './showcase-order.js?v=bulk-2';
 
 const area = document.querySelector('#showcase-admin');
 const SHARED = '__showcase_shared__';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
 let presets = [], clients = [], visits = new Map(), current = null, mode = '', sharedPreset = null, saveBusy = false, uploading = 0;
+// Watch_Stats by title, and a counter for each editor render so late results only label the editor that asked.
+let stats = new Map(), editorRender = 0;
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const value = (id) => area.querySelector('#' + id).value.trim();
 const fail = (e) => alert(e?.message || String(e));
-const presetContent = (p) => ({ ...p.content, ...(sharedPreset?.content || {}), videos: p.content?.videos || [] });
-function youtubeId(u) {
-  try {
-    const x = new URL(u);
-    if (x.protocol !== 'https:') return null;
-    if (x.hostname === 'youtu.be') return x.pathname.slice(1).split('/')[0] || null;
-    if (/^(www\.|m\.)?youtube\.com$/.test(x.hostname)) return x.searchParams.get('v') || x.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]+)/)?.[1] || null;
-  } catch {}
-  return null;
-}
+// Per_Preset_Fields from the preset (falling back to Shared_Settings), everything else from Shared_Settings.
+const presetContent = (p) => mergePresetContent(p.content || {}, sharedPreset?.content || {});
 function driveId(u) {
   try {
     const x = new URL(u);
@@ -43,7 +38,6 @@ const timeAgo = (date) => {
   return new Date(date).toLocaleDateString();
 };
 
-// ---------- media rows ----------
 // ---------- media rows ----------
 const ytThumb = (url) => { const id = youtubeId(url || ''); return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : ''; };
 function mediaRow(kind, item = {}) {
@@ -101,32 +95,67 @@ area.addEventListener('input', (e) => {
   img.hidden = !src; if (src) img.src = src;
 });
 const bulkBox = () => `<details class="sc-bulk" open><summary>Paste many YouTube links at once</summary>
-  <textarea rows="5" data-bulk="video" placeholder="Paste one YouTube link per line. Titles and thumbnails come from YouTube."></textarea>
-  <button type="button" data-action="bulk" data-kind="video" class="sc-primary">Add these films</button> <small class="sc-bulk-status"></small></details>`;
+  <textarea rows="5" data-bulk="video" placeholder="Paste YouTube links: one per line, or all together. Shorts go to Reels."></textarea>
+  <button type="button" data-action="bulk" data-kind="video" class="sc-primary">Done</button> <small class="sc-bulk-status"></small></details>`;
 
-async function bulkAdd(kind, button) {
-  const box = area.querySelector(`[data-bulk="${kind}"]`), status = button.parentElement.querySelector('.sc-bulk-status');
-  const rows = area.querySelector('#sc-video-rows');
-  const have = new Set([...area.querySelectorAll('.sc-media-row .sc-url')].map((i) => youtubeId(i.value.trim())).filter(Boolean));
-  const lines = box.value.split(/\n|\s{2,}/).map((l) => l.trim()).filter(Boolean);
-  let added = 0, skipped = 0, invalid = 0;
+// YouTube IDs of every film and reel Row, so a paste never adds a video twice.
+function listedIds() {
+  return new Set([...area.querySelectorAll('.sc-media-row .sc-url')].map((input) => {
+    const u = input.value.trim();
+    return youtubeId(u) || youtubeId('https://' + u.replace(/^https?:\/\//i, ''));
+  }).filter(Boolean));
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function importSummary(films, reels, skipped, invalid) {
+  const parts = [films && plural(films, 'film', 'films'), reels && plural(reels, 'reel', 'reels')].filter(Boolean);
+  return `Added ${parts.join(' and ') || '0'}.`
+    + (skipped ? ` ${skipped} already listed.` : '')
+    + (invalid ? ` ${invalid === 1 ? '1 not a YouTube link' : `${invalid} not YouTube links`}.` : '');
+}
+
+// Turns pasted text into film and reel Rows. Saving is left to the Save button.
+async function bulkAdd(button) {
+  const box = button.closest('.sc-bulk').querySelector('textarea'), status = button.parentElement.querySelector('.sc-bulk-status');
+  const { links, invalid } = extractLinks(box.value);
+  if (!links.length) { status.textContent = 'No YouTube links found.'; return; }
+  const { add, skipped } = planImport(links, listedIds());
+  const lists = { video: area.querySelector('#sc-video-rows'), reel: area.querySelector('#sc-reel-rows') };
+  let films = 0, reels = 0;
   button.disabled = true;
-  for (const [n, line] of lines.entries()) {
-    status.textContent = `Adding ${n + 1} of ${lines.length}…`;
-    const parts = line.split('|').map((x) => x.trim());
-    const url = parts.find((p) => youtubeId(p)) || '';
-    const id = youtubeId(url);
-    if (!id) { invalid++; continue; }
-    if (have.has(id)) { skipped++; continue; }
-    have.add(id);
-    const title = (parts[0] !== url && parts[0]) || await youtubeTitle(url) || 'Untitled film';
-    rows.insertAdjacentHTML('beforeend', mediaRow('video', { title, url, category: parts[2] || guessCategory(title) }));
-    added++;
+  try {
+    for (const [n, link] of add.entries()) {
+      status.textContent = `Adding ${n + 1} of ${add.length}…`;
+      const title = link.title || await youtubeTitle(link.url) || (link.kind === 'reel' ? 'Untitled reel' : 'Untitled film');
+      lists[link.kind].insertAdjacentHTML('beforeend', mediaRow(link.kind, { title, url: link.url, category: link.category || guessCategory(title) }));
+      link.kind === 'reel' ? reels++ : films++;
+    }
+  } finally {
+    button.disabled = false;
   }
-  button.disabled = false;
   box.value = '';
   refreshHero();
-  status.textContent = `Added ${added}.` + (skipped ? ` ${skipped} already listed.` : '') + (invalid ? ` ${invalid} lines were not YouTube links.` : '') + (added ? ' Check the list, then Save.' : '');
+  labelRows();
+  const summary = importSummary(films, reels, skipped, invalid);
+  status.textContent = films + reels ? `${summary} ${applyBestOrder()}` : summary;
+}
+// Puts the Film_List and Reel_List in Best_Order by moving the Row nodes (typed values stay as they are).
+// Uses whatever stats holds now; an empty Map orders by Video_Group only.
+// Rows for the Current_Preset lead and rows for other presets go last.
+function applyBestOrder() {
+  const preset = mode === 'client' ? (current?.preset_name || '') : (area.querySelector('#sc-name')?.value.trim() || current?.name || '');
+  const options = { preset, presets: presets.map((p) => p.name) };
+  for (const container of [area.querySelector('#sc-video-rows'), area.querySelector('#sc-reel-rows')]) {
+    if (!container) continue;
+    const items = [...container.querySelectorAll(':scope > .sc-media-row')].map((row) => ({
+      row,
+      title: row.querySelector('.sc-title').value.trim(),
+      category: row.querySelector('.sc-category')?.value.trim() || '',
+    }));
+    container.append(...bestOrder(items, stats, options).map((i) => i.row));
+  }
+  refreshHero();
+  labelRows();
+  return 'Put in best order. Use Up, Down or Make hero to change it, then Save.';
 }
 // Paste one link to make it the hero video (moves it to the top if it is already listed).
 async function setHero(button) {
@@ -139,6 +168,40 @@ async function setHero(button) {
   else { const title = await youtubeTitle(url) || 'Featured film'; rows.insertAdjacentHTML('afterbegin', mediaRow('video', { title, url, category: guessCategory(title) })); }
   button.disabled = false; input.value = ''; refreshHero();
   status.textContent = 'Hero video set. Save to apply.';
+}
+
+// ---------- watch stats ----------
+// Loads Watch_Stats from the latest 10,000 film and reel events across all clients.
+// stats is always updated; Rows are labelled only if the same editor is still open.
+async function loadStats() {
+  const render = editorRender;
+  let failed = false;
+  try {
+    const { data, error } = await supabase.from('showcase_events').select('kind,item')
+      .in('kind', ['video', 'video_progress']).order('created_at', { ascending: false }).limit(10000);
+    if (error) throw error;
+    stats = watchStats(data || []);
+  } catch {
+    stats = new Map(); failed = true;
+  }
+  if (render !== editorRender) return;
+  const note = area.querySelector('#sc-stats-note');
+  if (note) note.hidden = !failed;
+  labelRows();
+}
+// Writes "Watched halfway by X% of N opens" on each Proven Row and removes it from the rest.
+function labelRows() {
+  area.querySelectorAll('#sc-video-rows .sc-media-row, #sc-reel-rows .sc-media-row').forEach((row) => {
+    const s = stats.get(row.querySelector('.sc-title').value.trim());
+    let label = row.querySelector('.sc-stat');
+    if (!s?.proven) { label?.remove(); return; }
+    if (!label) {
+      label = document.createElement('small');
+      label.className = 'sc-stat';
+      row.querySelector('.sc-row-main').append(label);
+    }
+    label.textContent = `Watched halfway by ${Math.round(s.rate * 100)}% of ${s.opens} opens`;
+  });
 }
 
 // ---------- home ----------
@@ -183,13 +246,16 @@ function editor(obj, type, isCopy = false) {
   <h2>${type === 'client' ? 'Client collection' : 'Preset'}</h2>
   <label>${type === 'client' ? 'Client name' : 'Preset name'}<input id="sc-name" value="${esc(name)}"></label>
   <label>Page headline<input id="sc-headline" value="${esc(d.headline || 'The moments that stay.')}"></label>
+  ${type === 'preset' ? '<p class="sc-note">Films, reels, cover photo and headline belong to this preset. Albums and contact links are shared by all presets.</p>' : ''}
   <label>Cover photo URL <small>Optional. When empty, the first film's thumbnail is used.</small><input id="sc-cover" value="${esc(d.cover || '')}"></label>
+  ${bulkBox()}
   <h3>Films</h3>
+  <p class="sc-note" id="sc-stats-note" hidden>Watch history unavailable. Ordering by video type only.</p>
   ${type === 'preset' ? `<p>These films belong to this preset only. The first film is the hero video at the top of the page.</p>
-  <label class="sc-hero-paste">Hero video <small>Paste a YouTube link to make it the hero video</small><span class="sc-inline"><input id="sc-hero-url" placeholder="https://youtu.be/…"><button type="button" data-action="set-hero">Set as hero</button></span><small id="sc-hero-status"></small></label>
-  ${bulkBox()}` : '<p>YouTube links only. The first film is the hero video. Bulk paste is available in presets.</p>'}
+  <label class="sc-hero-paste">Hero video <small>Paste a YouTube link to make it the hero video</small><span class="sc-inline"><input id="sc-hero-url" placeholder="https://youtu.be/…"><button type="button" data-action="set-hero">Set as hero</button></span><small id="sc-hero-status"></small></label>` : '<p>YouTube links only. The first film is the hero video.</p>'}
   <div id="sc-video-rows">${(d.videos || []).map((v) => mediaRow('video', v)).join('')}</div>
   <button type="button" data-action="add-video">+ Add one film</button>
+  <button type="button" data-action="best-order" class="sc-best-order">Best order</button> <small id="sc-order-status"></small>
   <h3>Reels</h3><p>Vertical videos. YouTube Shorts links work.</p>
   <div id="sc-reel-rows">${(d.reels || []).map((v) => mediaRow('reel', v)).join('')}</div>
   <button type="button" data-action="add-reel">+ Add one reel</button>  <h3>PDF albums</h3><p>Up to three Google Drive PDFs. Each album is prepared once and reused for every client, so it opens fast. Keep this page open while preparation runs.</p>
@@ -199,6 +265,9 @@ function editor(obj, type, isCopy = false) {
   <label>Google Reviews link<input id="sc-reviews" value="${esc(d.reviews || '')}"></label>
   <label>WhatsApp number <small>Include country code, e.g. 91. Clients get a pre-filled message with their name and client ID.</small><input id="sc-whatsapp" value="${esc(d.whatsapp || '')}"></label>
   <button class="btn-save" data-action="save">Save ${type}</button><p id="sc-status"></p>`;
+  editorRender++;
+  labelRows();
+  loadStats();
 }
 
 // Thumbnails are resized in the browser, then uploaded to Cloudinary (keeps client pages light).
@@ -238,7 +307,8 @@ async function save() {
 
   if (mode === 'preset') {
     if (!sharedPreset) throw Error('Shared showcase settings are unavailable. Refresh the page and try again.');
-    const { videos: _films, ...shared } = content;
+    // Shared_Settings keeps its own cover, headline and reels as a fallback; this preset's go to its own row below.
+    const { shared } = splitPresetContent(content, sharedPreset.content || {});
     const r = await supabase.from('showcase_presets').update({ content: shared }).eq('id', sharedPreset.id);
     if (r.error) throw r.error;
     sharedPreset.content = shared;
@@ -412,7 +482,8 @@ area.addEventListener('click', async (e) => {
       case 'add-pdf':
         if (area.querySelectorAll('.sc-media-row[data-kind=pdf]').length >= 3) throw Error('You can add up to three albums.');
         area.querySelector('#sc-pdf-rows').insertAdjacentHTML('beforeend', mediaRow('pdf')); break;
-      case 'bulk': await bulkAdd(b.dataset.kind, b); break;
+      case 'bulk': await bulkAdd(b); break;
+      case 'best-order': area.querySelector('#sc-order-status').textContent = applyBestOrder(); break;
       case 'remove-media': b.closest('.sc-media-row').remove(); refreshHero(); break;
       case 'up': { const r = b.closest('.sc-media-row'); r.previousElementSibling?.before(r); refreshHero(); break; }
       case 'down': { const r = b.closest('.sc-media-row'); r.nextElementSibling?.after(r); refreshHero(); break; }

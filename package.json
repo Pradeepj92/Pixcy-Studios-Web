@@ -1,0 +1,11 @@
+{
+  "name": "pixcy-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "devDependencies": {
+    "fast-check": "^5.0.1"
+  }
+}
